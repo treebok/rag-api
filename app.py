@@ -18,20 +18,8 @@ openai_key = os.getenv('OPENAI_API_KEY')
 google_key = os.getenv('GOOGLE_API_KEY')
 pinecone_key = os.getenv('PINECONE_API_KEY')
 
-# Set up Firestore credentials
-# key_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")  # Ensure this is set in your environment
-
-# if not key_path:
-#     raise ValueError("GOOGLE_APPLICATION_CREDENTIALS environment variable is not set.")
-
 if not openai_key or not google_key or not pinecone_key:
     raise ValueError("One or more environment variables are not set.")
-
-# Load credentials
-# credentials = service_account.Credentials.from_service_account_file(key_path)
-
-# Initialize Firestore with credentials
-# db = firestore.Client(credentials=credentials)
 
 client = genai.Client(api_key=google_key)
 clientOAI = OpenAI(api_key=openai_key)
@@ -39,18 +27,10 @@ clientOAI = OpenAI(api_key=openai_key)
 app = Flask(__name__)
 CORS(app)
 
-# Initialize Pinecone
-# pinecone = Pinecone(
-#     api_key=google_key,
-#     environment="ns_megactivo_contabilidad, ns_megactivo_nomina"  # Replace with your Pinecone environment
-# )
-
 pinecone = Pinecone(
     api_key=pinecone_key,
-    environment="us-east-1"  # Replace with your Pinecone environment
+    environment="us-east-1"
 )
-
-# print(pinecone.describe_index(name="megactivo-index-1"))
 
 # Access the index through the Pinecone instance
 index = pinecone.Index(name="rejuvenation")
@@ -83,30 +63,12 @@ def create_completion():
         module = data.get("module")
 
         # Assign requested_namespace based on the value of module
-        if module.upper() == "CONTABILIDAD":
-            requested_namespace = "ns_megactivo_contabilidad"
-        elif module.upper() == "CLIENTES":
-            requested_namespace = "ns_megactivo_fe"
-        elif module.upper() == "FACTURACION_ELECTRONICA":
-            requested_namespace = "ns_megactivo_fe"
-        elif module.upper() == "PROVEEDORES":
-            requested_namespace = "ns_megactivo_proveedores"
-        elif module.upper() == "NOMINA_ELECTRONICA":
-            requested_namespace = "ns_megactivo_nomina"
-        elif module.upper() == "CONFIGURACION":
-            requested_namespace = "ns_megactivo_configuracion"
-        elif module.upper() == "INVENTARIOS":
-            requested_namespace = "ns_megactivo_inventarios"
-        elif module.upper() == "POS":
-            requested_namespace = "ns_megactivo_pos"
-        elif module.upper() == "INFORMACION_EXOGENA":
-            requested_namespace = "ns_megactivo_informacionexogena"
+        if module.upper() == "REJUVENATION_THERAPIES":
+            requested_namespace = "ns_stem_cells"
         elif module.upper() == "STEM_CELLS":
             requested_namespace = "ns_stem_cells"
         else:
             return jsonify({"error": "Invalid module value"}), 400
-
-        # Generate embeddings for the question to match Pinecone index dimension (512)
 
         # Generate embeddings for the question
         resu = clientOAI.embeddings.create(
@@ -120,16 +82,11 @@ def create_completion():
             vector=question_embedded,
             top_k=10,
             include_metadata=True,
-            namespace=requested_namespace,  # Replace with your Pinecone namespace
+            namespace=requested_namespace,
         )
         
         # Extract relevant information from Pinecone results
         top_results = [result['metadata']['text'] for result in pinecone_results['matches']]
-
-        # print("Top results from Pinecone...")
-        # for i, result in enumerate(top_results):
-        #     print(f"Result {i + 1}: {result}")
-
 
         # Append the top results to the question
         question += "\n\nBasate en este conocimiento para dar tu respuesta: " + "\n".join(top_results)
@@ -141,12 +98,12 @@ def create_completion():
 
         Tu respuesta debe consistir en un único objeto JSON con el siguiente campo:  "answer" que es de tipo Text.
 
-        Campo "answer": Ofrece en una etiqueta <div> HTML formateada de forma moderna, una respuesta completa, detallada y útil a la inquietud, integrando toda la información pertinente. Utiliza un tono amigable y claro. Si no dispones de suficiente información para responder la inquietud, indicálo en el campo "answer". 
+        Dicha respuesta debe estar en el mismo idioma en que este la inquietud del usuario.
+
+        Campo "answer": Retorna en una etiqueta <div> HTML formateada de forma moderna, una respuesta completa, y detallada a la inquietud, integrando toda la información pertinente. Utiliza un tono amigable y claro. Si no se te indica un contexto con suficiente información para responder la inquietud, indica en el campo "answer" que no se te dio la información suficiente para responder la inquietud pero que vas a responder con informacion que tu sabes, y dales una respuesta que tu sepas. 
 
         """
 
-        # Generate a response using the LLM
-        print(f"DEBUG: Processing request with model: gemini-2.5-flash")
         # Generate a response using the LLM
         response = client.models.generate_content(
             model="gemini-2.5-flash", 
@@ -162,43 +119,6 @@ def create_completion():
         try:
             response_data = json.loads(response.model_dump_json())
             response_text = response_data["candidates"][0]["content"]["parts"][0]["text"]
-            # response_json = json.loads(response_text)
-            # print("Response JSON:", response_json)
-
-            # Extract fields from response_json
-            # answer = response_json["answer"]
-            # answer_rating = response_json["answer_rating"]
-            # request_rating = response_json["request_rating"]
-            # tags = response_json["tags"]
-            # browsable = response_json["browsable"]
-
-            # Get the current date and time
-            # current_date = datetime.now()
-
-            # Format the date as a string (e.g., "2025-05-13T15:30:00")
-            # current_date_str = current_date.strftime("%Y-%m-%dT%H:%M:%S")
-
-            # Add a new document to Firestore
-            # doc_ref = db.collection("requerimientos").add({
-            #     "answer": answer,
-            #     "answer_rating": answer_rating,
-            #     "request_rating": request_rating,
-            #     "tags": tags,
-            #     "browsable": browsable,
-            #     "modelo": "Gemini 2.5",
-            #     "estado": "new",
-            #     "Date": current_date_str,
-            #     "Subject": "Nueva duda talleres",
-            #     "Duda": Duda,
-            #     "Modulo": module,
-            #     "BaseDeDatos": "SIVELEZSAS",
-            #     "CedulaAlumno": "121472344",
-            #     "Comercial": False,
-            #     "NitEmpresa": "900.123.456-1",
-            #     "NombreAlumno": "Juan Pablo",
-            #     "NombreEmpresa": "SIVELEZ S.A.S",
-            #     "contexto": top_results
-            # })
 
         except (KeyError, IndexError) as e:
             return jsonify({"error": "Failed to extract the 'text' field from the response", "details": str(e)}), 500
